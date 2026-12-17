@@ -1,0 +1,9 @@
+{
+  "timezone": "America/Los_Angeles",
+  "width": 1072,
+  "height": 1448,
+  "places": {
+    "home":  {"name": "San Bernardino",     "lat": 34.1083, "lon": -117.2898},
+    "track": {"name": "Chuckwalla Raceway", "lat": 33.7536, "lon": -115.3197}
+  }
+}

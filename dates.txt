@@ -1,0 +1,8 @@
+# One event per line:  START|Label|END (optional)|forecast (optional)
+# Dates are YYYY-MM-DD. Add "forecast" to show the Chuckwalla forecast
+# for the 7 days before the event and during it.
+2027-01-08|CVMA Rd 4|2027-01-10|forecast
+2027-02-19|CVMA Rd 5|2027-02-21|forecast
+2027-03-19|CVMA Rd 6|2027-03-21|forecast
+2027-04-09|CVMA Rd 7|2027-04-11|forecast
+2027-05-29|StrayKids
