@@ -27,9 +27,9 @@ def fetch_weather(lat, lon, tz):
     url = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat}&longitude={lon}"
-        "&current=temperature_2m,weather_code,wind_speed_10m"
+        "&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
-        "precipitation_probability_max,wind_speed_10m_max"
+        "precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max"
         "&temperature_unit=fahrenheit&wind_speed_unit=mph"
         f"&timezone={tz.replace('/', '%2F')}&forecast_days=7"
     )
@@ -48,7 +48,8 @@ def mock_weather(seed, today):
     days = [(today + timedelta(d)).isoformat() for d in range(7)]
     return {
         "current": {"temperature_2m": 64.4 - seed * 12, "weather_code": codes[seed],
-                    "wind_speed_10m": 5.1 + seed * 4},
+                    "wind_speed_10m": 5.1 + seed * 4, "wind_direction_10m": 300 - seed * 70,
+                    "wind_gusts_10m": 11.0 + seed * 9},
         "daily": {
             "time": days,
             "weather_code": [codes[(seed + d) % 7] for d in range(7)],
@@ -56,8 +57,14 @@ def mock_weather(seed, today):
             "temperature_2m_min": [49 - seed * 9 + d for d in range(7)],
             "precipitation_probability_max": [10, 0, 35, 70, 5, 0, 20],
             "wind_speed_10m_max": [9 + d for d in range(7)],
+            "wind_gusts_10m_max": [22 + d * 3 + seed * 5 for d in range(7)],
         },
     }
+
+
+def compass(deg):
+    """Direction the wind is blowing FROM, as an 8-point compass label."""
+    return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][int((deg % 360) / 45.0 + 0.5) % 8]
 
 
 def condition(code):
@@ -232,16 +239,22 @@ def render(cfg, today, now, wx, events, size):
         d.text((x, u(266)),
                f"H {round(day['temperature_2m_max'][0])}\u00b0  \u00b7  L {round(day['temperature_2m_min'][0])}\u00b0",
                font=font("Medium", 18), fill=INK)
-        d.text((x, u(292)),
-               f"Rain {day['precipitation_probability_max'][0]}%  \u00b7  Wind {round(cur['wind_speed_10m'])} mph",
+        d.text((x, u(292)), f"Rain {day['precipitation_probability_max'][0]}%",
                font=font("Regular", 15), fill=MID)
-    d.line([M + colw, u(116), M + colw, u(316)], fill=SOFT, width=max(1, u(2)))
-    y = u(332)
+        # wind gets its own, bolder lines
+        d.text((x, u(318)),
+               f"Wind {round(cur['wind_speed_10m'])} mph {compass(cur['wind_direction_10m'])}",
+               font=font("ExtraBold", 22), fill=INK)
+        d.text((x, u(348)),
+               f"Gusts {round(cur['wind_gusts_10m'])}  \u00b7  peak today {round(day['wind_gusts_10m_max'][0])} mph",
+               font=font("Medium", 16), fill=MID)
+    d.line([M + colw, u(116), M + colw, u(376)], fill=SOFT, width=max(1, u(2)))
+    y = u(392)
     d.line([M, y, W - M, y], fill=INK, width=max(2, u(2)))
 
     # ---- race weekend forecast / next-event hero
     hero = next((e for e in events if e["forecast"]), None)
-    y = u(348)
+    y = u(408)
     track = wx.get("track")
     show_fc = (hero and track and (hero["start"] - today).days <= 6 and today <= hero["end"])
     if show_fc:
@@ -263,19 +276,22 @@ def render(cfg, today, now, wx, events, size):
                 k = times.index(iso)
                 dly = track["daily"]
                 _, kind = condition(dly["weather_code"][k])
-                draw_icon(img, kind, cx, y + u(88), u(56))
-                d.text((cx, y + u(124)),
+                draw_icon(img, kind, cx, y + u(80), u(52))
+                d.text((cx, y + u(114)),
                        f"{round(dly['temperature_2m_max'][k])}\u00b0 / {round(dly['temperature_2m_min'][k])}\u00b0",
                        font=font("Bold", 18), fill=INK, anchor="ma")
-                d.text((cx, y + u(150)),
-                       f"Rain {dly['precipitation_probability_max'][k]}%  {round(dly['wind_speed_10m_max'][k])} mph",
-                       font=font("Regular", 13), fill=MID, anchor="ma")
+                d.text((cx, y + u(138)),
+                       f"Rain {dly['precipitation_probability_max'][k]}%",
+                       font=font("Regular", 14), fill=MID, anchor="ma")
+                d.text((cx, y + u(158)),
+                       f"Wind {round(dly['wind_speed_10m_max'][k])} \u00b7 gusts {round(dly['wind_gusts_10m_max'][k])}",
+                       font=font("Medium", 14), fill=INK, anchor="ma")
             else:
                 d.text((cx, y + u(100)), "Done" if dd < today else "--",
                        font=font("Bold", 22), fill=MID, anchor="ma")
             if j:
-                d.line([M + j * cw, y + u(30), M + j * cw, y + u(172)], fill=SOFT, width=max(1, u(2)))
-        y += u(190)
+                d.line([M + j * cw, y + u(30), M + j * cw, y + u(182)], fill=SOFT, width=max(1, u(2)))
+        y += u(198)
     elif hero:
         d.text((M, y), "NEXT RACE", font=font("Bold", 15), fill=MID)
         d.text((M, y + u(24)), str((hero["start"] - today).days), font=font("ExtraBold", 84), fill=INK)
@@ -293,13 +309,21 @@ def render(cfg, today, now, wx, events, size):
     y += u(30)
     rows = [e for e in events if e is not hero]
     avail = H - y - u(16)
-    rh = max(u(44), min(u(62), avail // max(1, len(rows)))) if rows else u(60)
+    rh = max(u(34), min(u(62), avail // max(1, len(rows)))) if rows else u(60)
     maxrows = max(1, avail // rh)
+    compact = rh < u(52)   # tight on space: label and date share one line
     for e in rows[:maxrows]:
-        d.text((M, y + rh // 2 - u(9)), e["label"], font=font("Bold", 21), fill=INK, anchor="lm")
-        d.text((M, y + rh // 2 + u(14)), span_text(e["start"], e["end"]), font=font("Regular", 14),
-               fill=MID, anchor="lm")
-        d.text((W - M, y + rh // 2), days_text(e, today), font=font("ExtraBold", 30), fill=INK, anchor="rm")
+        if compact:
+            d.text((M, y + rh // 2), e["label"], font=font("Bold", 21), fill=INK, anchor="lm")
+            lw = d.textlength(e["label"], font=font("Bold", 21))
+            d.text((M + lw + u(14), y + rh // 2 + u(2)), span_text(e["start"], e["end"]),
+                   font=font("Regular", 14), fill=MID, anchor="lm")
+            d.text((W - M, y + rh // 2), days_text(e, today), font=font("ExtraBold", 26), fill=INK, anchor="rm")
+        else:
+            d.text((M, y + rh // 2 - u(9)), e["label"], font=font("Bold", 21), fill=INK, anchor="lm")
+            d.text((M, y + rh // 2 + u(14)), span_text(e["start"], e["end"]), font=font("Regular", 14),
+                   fill=MID, anchor="lm")
+            d.text((W - M, y + rh // 2), days_text(e, today), font=font("ExtraBold", 30), fill=INK, anchor="rm")
         d.line([M, y + rh - 1, W - M, y + rh - 1], fill=SOFT, width=max(1, u(1)))
         y += rh
     return img
